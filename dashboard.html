@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AlphaZero Backgammon — Architecture Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d2e;
+    --surface2: #252940;
+    --accent: #6c63ff;
+    --accent2: #00d4aa;
+    --accent3: #ff6b6b;
+    --accent4: #ffd93d;
+    --text: #e4e4e7;
+    --text2: #9ca3af;
+    --border: #2e3348;
+    --glow: rgba(108,99,255,0.3);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, #1a1d2e 0%, #252940 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 2rem 3rem;
+    position: sticky; top: 0; z-index: 100;
+    backdrop-filter: blur(20px);
+  }
+  header h1 {
+    font-size: 1.6rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    font-weight: 700;
+  }
+  header p { color: var(--text2); font-size: .85rem; margin-top: .3rem; }
+
+  /* ── Navigation ── */
+  nav {
+    display: flex; gap: .5rem; margin-top: 1rem; flex-wrap: wrap;
+  }
+  nav button {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text2); padding: .5rem 1.1rem; border-radius: 8px;
+    cursor: pointer; font-size: .82rem; transition: all .2s;
+  }
+  nav button:hover, nav button.active {
+    background: var(--accent); color: #fff; border-color: var(--accent);
+    box-shadow: 0 0 20px var(--glow);
+  }
+
+  /* ── Sections ── */
+  .section {
+    display: none; padding: 2rem 3rem; animation: fadeIn .4s ease;
+  }
+  .section.active { display: block; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+  .section-title {
+    font-size: 1.3rem; font-weight: 700; margin-bottom: 1.5rem;
+    display: flex; align-items: center; gap: .6rem;
+  }
+  .section-title .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 10px var(--glow);
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.5rem; margin-bottom: 1.2rem;
+    transition: border-color .2s;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card h3 { font-size: 1rem; color: var(--accent2); margin-bottom: .7rem; }
+  .card p, .card li { font-size: .85rem; color: var(--text2); line-height: 1.7; }
+  .card ul { padding-left: 1.2rem; }
+
+  /* ── Grid layouts ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.2rem; }
+  @media(max-width:900px) { .grid-2,.grid-3 { grid-template-columns: 1fr; } }
+
+  /* ── Pipeline ── */
+  .pipeline {
+    display: flex; align-items: center; justify-content: center;
+    gap: 0; margin: 2rem 0; flex-wrap: wrap;
+  }
+  .pipeline-node {
+    background: var(--surface2); border: 2px solid var(--border);
+    border-radius: 12px; padding: 1.2rem 1.6rem; text-align: center;
+    min-width: 150px; transition: all .3s; cursor: pointer;
+    position: relative;
+  }
+  .pipeline-node:hover {
+    border-color: var(--accent); transform: translateY(-4px);
+    box-shadow: 0 8px 30px var(--glow);
+  }
+  .pipeline-node .icon { font-size: 1.8rem; margin-bottom: .5rem; }
+  .pipeline-node .label { font-size: .82rem; font-weight: 600; }
+  .pipeline-node .sub { font-size: .7rem; color: var(--text2); margin-top: .3rem; }
+  .pipeline-arrow {
+    color: var(--accent); font-size: 1.5rem; margin: 0 .3rem;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
+
+  /* ── Code blocks ── */
+  pre {
+    background: #0d0f16; border: 1px solid var(--border);
+    border-radius: 8px; padding: 1rem 1.2rem; font-size: .78rem;
+    overflow-x: auto; color: #c9d1d9; line-height: 1.6;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  }
+  .kw { color: #ff7b72; } .fn { color: #d2a8ff; }
+  .cm { color: #8b949e; } .str { color: #a5d6ff; }
+  .num { color: #79c0ff; } .typ { color: #ffa657; }
+
+  /* ── NN diagram ── */
+  .nn-diagram {
+    display: flex; align-items: stretch; gap: 0;
+    justify-content: center; margin: 1.5rem 0; flex-wrap: wrap;
+  }
+  .nn-layer {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: .8rem 1rem; min-width: 100px;
+    border-radius: 10px; text-align: center; position: relative;
+  }
+  .nn-layer .name { font-size: .72rem; font-weight: 600; margin-bottom: .3rem; }
+  .nn-layer .dims { font-size: .65rem; color: var(--text2); }
+  .nn-arrow { color: var(--text2); font-size: 1.2rem; display: flex; align-items: center; }
+  .nn-input { background: rgba(108,99,255,.15); border: 1px solid var(--accent); }
+  .nn-resnet { background: rgba(0,212,170,.12); border: 1px solid var(--accent2); }
+  .nn-policy { background: rgba(255,107,107,.12); border: 1px solid var(--accent3); }
+  .nn-value { background: rgba(255,217,61,.12); border: 1px solid var(--accent4); }
+
+  /* ── MCTS visualization ── */
+  .mcts-tree { text-align: center; margin: 1.5rem 0; }
+  .mcts-tree svg { max-width: 100%; }
+
+  /* ── Board ── */
+  .board-container { display: flex; justify-content: center; margin: 1.5rem 0; }
+  .board-svg { max-width: 700px; width: 100%; }
+
+  /* ── Stats bar ── */
+  .stats-bar {
+    display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem;
+  }
+  .stat-chip {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: .6rem 1rem; display: flex;
+    flex-direction: column; min-width: 120px;
+  }
+  .stat-chip .val { font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+  .stat-chip .lbl { font-size: .7rem; color: var(--text2); margin-top: .15rem; }
+
+  /* ── File tree ── */
+  .file-tree { font-family: 'JetBrains Mono', monospace; font-size: .8rem; }
+  .file-tree .dir { color: var(--accent); }
+  .file-tree .file { color: var(--text2); margin-left: 1.2rem; display: block; padding: .15rem 0; }
+  .file-tree .file:hover { color: var(--accent2); }
+  .file-tree .lines { color: var(--text2); opacity: .5; font-size: .7rem; }
+
+  /* ── Backgammon board ── */
+  .bg-board {
+    background: #2d1810; border: 4px solid #8b6914;
+    border-radius: 12px; padding: 1.2rem; max-width: 650px;
+    margin: 1rem auto; position: relative;
+  }
+  .bg-board .bar {
+    position: absolute; left: 50%; top: 0; bottom: 0;
+    width: 30px; transform: translateX(-50%);
+    background: #8b6914; border-radius: 4px;
+  }
+  .bg-row { display: flex; justify-content: center; gap: 2px; margin: .5rem 0; }
+  .bg-point {
+    width: 40px; text-align: center; padding: .3rem .1rem;
+    font-size: .7rem; font-family: monospace;
+    border-radius: 4px;
+  }
+  .bg-point.white { color: #fff; background: rgba(255,255,255,.12); }
+  .bg-point.black { color: #ff6b6b; background: rgba(255,107,107,.1); }
+  .bg-point.empty { color: #555; }
+  .bg-label { font-size: .6rem; color: var(--text2); text-align: center; }
+
+  /* ── Tooltip ── */
+  .tooltip-container { position: relative; display: inline-block; }
+  .tooltip {
+    visibility: hidden; background: var(--surface2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: .6rem .8rem; font-size: .75rem; position: absolute;
+    z-index: 10; bottom: 110%; left: 50%; transform: translateX(-50%);
+    min-width: 220px; opacity: 0; transition: opacity .2s;
+    box-shadow: 0 4px 20px rgba(0,0,0,.4);
+  }
+  .tooltip-container:hover .tooltip { visibility: visible; opacity: 1; }
+
+  /* ── Issue list ── */
+  .issue {
+    display: flex; align-items: flex-start; gap: .8rem;
+    padding: .8rem; border-radius: 8px; margin-bottom: .6rem;
+    background: var(--surface2); border: 1px solid var(--border);
+  }
+  .issue .severity {
+    padding: .2rem .6rem; border-radius: 4px; font-size: .68rem;
+    font-weight: 700; white-space: nowrap; min-width: 55px; text-align: center;
+  }
+  .sev-high { background: rgba(255,107,107,.2); color: var(--accent3); }
+  .sev-med { background: rgba(255,217,61,.15); color: var(--accent4); }
+  .sev-low { background: rgba(108,99,255,.15); color: var(--accent); }
+  .issue .desc { font-size: .8rem; color: var(--text2); }
+  .issue .loc { font-size: .7rem; color: var(--accent2); font-family: monospace; }
+
+  /* ── Encoding visual ── */
+  .enc-grid {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 4px; max-width: 500px; margin: 1rem auto;
+  }
+  .enc-cell {
+    padding: .5rem .3rem; text-align: center; border-radius: 6px;
+    font-size: .68rem; font-weight: 600;
+  }
+
+  /* ── Hyperparams table ── */
+  table {
+    width: 100%; border-collapse: collapse; font-size: .82rem;
+  }
+  th, td {
+    padding: .6rem 1rem; text-align: left; border-bottom: 1px solid var(--border);
+  }
+  th { color: var(--accent2); font-weight: 600; }
+  td { color: var(--text2); }
+  td code {
+    background: var(--surface2); padding: .1rem .4rem; border-radius: 4px;
+    font-family: monospace; font-size: .78rem; color: var(--accent);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AlphaZero Backgammon</h1>
+  <p>Interactive architecture dashboard — ResNet + MCTS self-play pipeline</p>
+  <nav id="nav">
+    <button class="active" data-tab="overview">Overview</button>
+    <button data-tab="algorithm">Algorithm Pipeline</button>
+    <button data-tab="network">Neural Network</button>
+    <button data-tab="mcts">MCTS</button>
+    <button data-tab="board">Board &amp; Encoding</button>
+    <button data-tab="training">Training</button>
+    <button data-tab="codebase">Codebase Map</button>
+    <button data-tab="issues">Code Review</button>
+  </nav>
+</header>
+
+<!-- ═══════════════════════ OVERVIEW ═══════════════════════ -->
+<div class="section active" id="sec-overview">
+  <div class="section-title"><span class="dot"></span> Project Overview</div>
+  <div class="stats-bar">
+    <div class="stat-chip"><span class="val">~1,400</span><span class="lbl">Lines of Python</span></div>
+    <div class="stat-chip"><span class="val">12</span><span class="lbl">Source Files</span></div>
+    <div class="stat-chip"><span class="val">20</span><span class="lbl">ResNet Blocks</span></div>
+    <div class="stat-chip"><span class="val">512</span><span class="lbl">Parallel Games</span></div>
+    <div class="stat-chip"><span class="val">456,976</span><span class="lbl">Action Space (26<sup>4</sup>)</span></div>
+    <div class="stat-chip"><span class="val">100</span><span class="lbl">MCTS Searches/Move</span></div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <h3>What is this?</h3>
+      <p>A from-scratch implementation of DeepMind's <strong>AlphaZero</strong> algorithm applied to <strong>Backgammon</strong>.
+      The system learns to play backgammon purely through self-play — no human games, no handcrafted evaluation functions.
+      A deep neural network (ResNet) is trained to predict both the best moves (<em>policy</em>) and
+      the win probability (<em>value</em>) from any board position.</p>
+    </div>
+    <div class="card">
+      <h3>Key Design Choices</h3>
+      <ul>
+        <li><strong>1D Convolutions</strong> — Board is treated as a 26-point sequence (not 2D grid)</li>
+        <li><strong>Stochastic MCTS</strong> — Dice rolls create chance nodes, weighted by probability</li>
+        <li><strong>Parallel Self-Play</strong> — 512 games run simultaneously, batching GPU calls</li>
+        <li><strong>Shared MCTS Tree</strong> — Parallel games share tree nodes to amortize computation</li>
+        <li><strong>Action Encoding</strong> — 4-move plays mapped to indices in 26<sup>4</sup> space</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:.5rem">
+    <h3>High-Level Pipeline</h3>
+    <div class="pipeline">
+      <div class="pipeline-node">
+        <div class="icon">&#x1F3B2;</div>
+        <div class="label">Self-Play</div>
+        <div class="sub">512 parallel games</div>
+      </div>
+      <div class="pipeline-arrow">&#x27A1;</div>
+      <div class="pipeline-node">
+        <div class="icon">&#x1F9E0;</div>
+        <div class="label">MCTS</div>
+        <div class="sub">100 searches/move</div>
+      </div>
+      <div class="pipeline-arrow">&#x27A1;</div>
+      <div class="pipeline-node">
+        <div class="icon">&#x1F4BE;</div>
+        <div class="label">Collect Data</div>
+        <div class="sub">(board, policy, outcome)</div>
+      </div>
+      <div class="pipeline-arrow">&#x27A1;</div>
+      <div class="pipeline-node">
+        <div class="icon">&#x1F4CA;</div>
+        <div class="label">Train ResNet</div>
+        <div class="sub">3 epochs, batch 128</div>
+      </div>
+      <div class="pipeline-arrow" style="animation-delay:1s">&#x21BB;</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ ALGORITHM ═══════════════════════ -->
+<div class="section" id="sec-algorithm">
+  <div class="section-title"><span class="dot"></span> AlphaZero Algorithm Pipeline</div>
+
+  <div class="card">
+    <h3>1. Self-Play Phase (selfplayParallel.py)</h3>
+    <p>512 games play simultaneously. Each uses the current neural network + MCTS to choose moves.
+    The perspective alternates each turn — the board is always flipped so the current player's pieces are positive.</p>
+    <pre><span class="cm">// Simplified flow per game:</span>
+<span class="kw">while</span> game not over:
+    action_probs = <span class="fn">MCTS.search</span>(root_node)          <span class="cm">// 100 search iterations</span>
+    memory.<span class="fn">append</span>(board, jumps, action_probs, player)
+    action = <span class="fn">sample</span>(action_probs ^ (1/temperature))  <span class="cm">// temperature = 1.25</span>
+    root = child[action].<span class="fn">random_dice_child</span>()        <span class="cm">// stochastic transition</span>
+    player = <span class="fn">flip</span>(player)
+
+<span class="cm">// On terminal state, assign outcome to all positions:</span>
+<span class="kw">for</span> (board, jumps, probs, player) <span class="kw">in</span> memory:
+    outcome = +1 <span class="kw">if</span> player == winner <span class="kw">else</span> -1</pre>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>2. MCTS Search (mctsParallel.py)</h3>
+      <p>Each search iteration has 4 phases:</p>
+      <ul>
+        <li><strong>Select</strong> — Traverse tree using UCB formula until reaching unexpanded node</li>
+        <li><strong>Expand</strong> — Neural net evaluates position, creates child nodes for all legal moves</li>
+        <li><strong>Evaluate</strong> — Network outputs value estimate V(s) in [-1, +1]</li>
+        <li><strong>Backpropagate</strong> — Update visit counts and value sums up the tree</li>
+      </ul>
+      <pre><span class="fn">UCB</span>(child) = Q(child) + C * sqrt(N_parent) / (N_child + 1) * P(child)
+
+<span class="kw">where</span>:
+  Q = 1 - (value_sum/visit_count + 1) / 2   <span class="cm">// normalized Q-value</span>
+  C = <span class="num">2</span>                                     <span class="cm">// exploration constant</span>
+  P = neural network prior probability</pre>
+    </div>
+    <div class="card">
+      <h3>3. Training Phase (train.py)</h3>
+      <p>After self-play generates data, the neural network is trained:</p>
+      <ul>
+        <li><strong>Policy Loss</strong> — Cross-entropy between network output and MCTS visit distribution</li>
+        <li><strong>Value Loss</strong> — MSE between predicted value and actual game outcome</li>
+        <li><strong>Optimizer</strong> — Adam (lr=0.001, weight_decay=0.0001)</li>
+      </ul>
+      <pre>loss = <span class="fn">CrossEntropy</span>(pi_predicted, pi_mcts)
+     + <span class="fn">MSE</span>(v_predicted, z_outcome)
+
+<span class="cm">// 3 epochs over shuffled memory, batch size 128</span></pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>4. Stochastic Element: Dice in MCTS</h3>
+    <p>Backgammon is unique among AlphaZero applications because it involves <strong>dice rolls</strong> (chance events).
+    The tree handles this by inserting a <strong>chance layer</strong> between each move:</p>
+    <div class="pipeline" style="margin:1rem 0">
+      <div class="pipeline-node" style="border-color:var(--accent)">
+        <div class="label">Move Node</div>
+        <div class="sub">Player chooses action</div>
+      </div>
+      <div class="pipeline-arrow">&#x27A1;</div>
+      <div class="pipeline-node" style="border-color:var(--accent4)">
+        <div class="label">Chance Node</div>
+        <div class="sub">jumps=[] (no dice yet)</div>
+      </div>
+      <div class="pipeline-arrow">&#x27A1;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2)">
+        <div class="label">Dice Outcome</div>
+        <div class="sub">21 unique rolls</div>
+      </div>
+      <div class="pipeline-arrow">&#x27A1;</div>
+      <div class="pipeline-node" style="border-color:var(--accent)">
+        <div class="label">Next Move Node</div>
+        <div class="sub">Opponent's turn</div>
+      </div>
+    </div>
+    <p style="font-size:.82rem;color:var(--text2)">
+      There are <strong>21 unique dice outcomes</strong> (6 doubles + 15 non-doubles).
+      Non-double rolls have <code>search_weight = 2</code> (twice as likely as doubles), weighting backpropagation accordingly.
+    </p>
+  </div>
+</div>
+
+<!-- ═══════════════════════ NEURAL NETWORK ═══════════════════════ -->
+<div class="section" id="sec-network">
+  <div class="section-title"><span class="dot"></span> Neural Network Architecture</div>
+
+  <div class="card">
+    <h3>ResNet Architecture (model.py — 93 lines)</h3>
+    <p>The network takes an encoded board state and outputs both a move policy and position value.</p>
+    <div class="nn-diagram">
+      <div class="nn-layer nn-input">
+        <div class="name">Input</div>
+        <div class="dims">7 x 26</div>
+        <div class="dims" style="margin-top:2px">+ 6 features</div>
+      </div>
+      <div class="nn-arrow">&#x279C;</div>
+      <div class="nn-layer nn-resnet">
+        <div class="name">Conv1d</div>
+        <div class="dims">7 &#x2192; 64 ch</div>
+        <div class="dims">+ BN + ReLU</div>
+      </div>
+      <div class="nn-arrow">&#x279C;</div>
+      <div class="nn-layer nn-resnet" style="position:relative">
+        <div class="name">ResBlocks</div>
+        <div class="dims">&#xD7;20 blocks</div>
+        <div class="dims">64ch, k=3, p=1</div>
+        <div style="position:absolute;bottom:-18px;font-size:.6rem;color:var(--accent2)">Conv&#x2192;BN&#x2192;ReLU&#x2192;Conv&#x2192;BN + skip</div>
+      </div>
+      <div class="nn-arrow">&#x279C;</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="nn-layer nn-policy">
+          <div class="name">Policy Head</div>
+          <div class="dims">Conv&#x2192;BN&#x2192;Flatten</div>
+          <div class="dims">+features &#x2192; 1024&#xD7;3</div>
+          <div class="dims">&#x2192; 456,976</div>
+        </div>
+        <div class="nn-layer nn-value">
+          <div class="name">Value Head</div>
+          <div class="dims">Conv(7ch)&#x2192;BN&#x2192;Flat</div>
+          <div class="dims">+features &#x2192; 256</div>
+          <div class="dims">&#x2192; 1 (tanh)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Policy Head Detail</h3>
+      <pre><span class="cm"># Policy head produces move probabilities</span>
+x = <span class="fn">Conv1d</span>(<span class="num">64</span>, <span class="num">64</span>, k=<span class="num">3</span>, p=<span class="num">1</span>)  <span class="cm"># spatial features</span>
+x = <span class="fn">BatchNorm1d</span> + <span class="fn">ReLU</span>
+x = <span class="fn">Flatten</span>()                    <span class="cm"># 64 * 26 = 1664</span>
+x = <span class="fn">cat</span>(x, features)              <span class="cm"># + 6 = 1670</span>
+x = <span class="fn">Linear</span>(<span class="num">1670</span> &#x2192; <span class="num">1024</span>) + BN + ReLU
+x = <span class="fn">Linear</span>(<span class="num">1024</span> &#x2192; <span class="num">1024</span>) + BN + ReLU
+x = <span class="fn">Linear</span>(<span class="num">1024</span> &#x2192; <span class="num">1024</span>) + BN + ReLU
+x = <span class="fn">Linear</span>(<span class="num">1024</span> &#x2192; <span class="num">456976</span>)         <span class="cm"># 26^4 actions</span></pre>
+    </div>
+    <div class="card">
+      <h3>Value Head Detail</h3>
+      <pre><span class="cm"># Value head predicts win probability</span>
+x = <span class="fn">Conv1d</span>(<span class="num">64</span>, <span class="num">7</span>, k=<span class="num">3</span>, p=<span class="num">1</span>)   <span class="cm"># compress channels</span>
+x = <span class="fn">BatchNorm1d</span> + <span class="fn">ReLU</span>
+x = <span class="fn">Flatten</span>()                    <span class="cm"># 7 * 26 = 182</span>
+x = <span class="fn">cat</span>(x, features)              <span class="cm"># + 6 = 188</span>
+x = <span class="fn">Linear</span>(<span class="num">188</span> &#x2192; <span class="num">256</span>) + BN + ReLU
+x = <span class="fn">Linear</span>(<span class="num">256</span> &#x2192; <span class="num">1</span>)
+x = <span class="fn">Tanh</span>()                       <span class="cm"># output in [-1, +1]</span></pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>ResBlock Architecture</h3>
+    <div class="pipeline" style="margin:1rem 0">
+      <div class="pipeline-node" style="border-color:var(--accent2);min-width:80px">
+        <div class="label">Input x</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2);min-width:80px">
+        <div class="label">Conv1d</div>
+        <div class="sub">64&#x2192;64, k=3</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2);min-width:80px">
+        <div class="label">BN + ReLU</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2);min-width:80px">
+        <div class="label">Conv1d</div>
+        <div class="sub">64&#x2192;64, k=3</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2);min-width:80px">
+        <div class="label">BN</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent4);min-width:80px">
+        <div class="label">+ x (skip)</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2);min-width:80px">
+        <div class="label">ReLU</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ MCTS ═══════════════════════ -->
+<div class="section" id="sec-mcts">
+  <div class="section-title"><span class="dot"></span> Monte Carlo Tree Search</div>
+
+  <div class="card">
+    <h3>MCTS Tree Structure</h3>
+    <p>The search tree alternates between <strong>move nodes</strong> (player chooses action) and <strong>chance nodes</strong> (dice outcomes).
+    Each move node has children for every legal play. Each chance node has 21 children representing all possible dice rolls.</p>
+    <div class="mcts-tree">
+      <svg viewBox="0 0 800 400" style="max-height:400px">
+        <!-- Root -->
+        <circle cx="400" cy="40" r="25" fill="none" stroke="#6c63ff" stroke-width="2"/>
+        <text x="400" y="44" text-anchor="middle" fill="#6c63ff" font-size="11" font-weight="bold">Root</text>
+
+        <!-- Level 1: Move nodes -->
+        <line x1="400" y1="65" x2="200" y2="115" stroke="#3a3f5c" stroke-width="1.5"/>
+        <line x1="400" y1="65" x2="400" y2="115" stroke="#3a3f5c" stroke-width="1.5"/>
+        <line x1="400" y1="65" x2="600" y2="115" stroke="#3a3f5c" stroke-width="1.5"/>
+
+        <rect x="155" y="115" width="90" height="36" rx="8" fill="none" stroke="#ff6b6b" stroke-width="2"/>
+        <text x="200" y="130" text-anchor="middle" fill="#ff6b6b" font-size="9" font-weight="600">Move A</text>
+        <text x="200" y="143" text-anchor="middle" fill="#9ca3af" font-size="8">N=45, V=0.3</text>
+
+        <rect x="355" y="115" width="90" height="36" rx="8" fill="none" stroke="#ff6b6b" stroke-width="2"/>
+        <text x="400" y="130" text-anchor="middle" fill="#ff6b6b" font-size="9" font-weight="600">Move B</text>
+        <text x="400" y="143" text-anchor="middle" fill="#9ca3af" font-size="8">N=38, V=0.5</text>
+
+        <rect x="555" y="115" width="90" height="36" rx="8" fill="none" stroke="#ff6b6b" stroke-width="2"/>
+        <text x="600" y="130" text-anchor="middle" fill="#ff6b6b" font-size="9" font-weight="600">Move C</text>
+        <text x="600" y="143" text-anchor="middle" fill="#9ca3af" font-size="8">N=17, V=-0.1</text>
+
+        <!-- Level 2: Chance nodes (from Move B) -->
+        <line x1="400" y1="151" x2="280" y2="200" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="400" y1="151" x2="400" y2="200" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="400" y1="151" x2="520" y2="200" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="4"/>
+
+        <text x="290" y="195" text-anchor="middle" fill="#555" font-size="7">...</text>
+
+        <rect x="355" y="200" width="90" height="32" rx="6" fill="none" stroke="#ffd93d" stroke-width="1.5" stroke-dasharray="4"/>
+        <text x="400" y="213" text-anchor="middle" fill="#ffd93d" font-size="8" font-weight="600">Chance</text>
+        <text x="400" y="225" text-anchor="middle" fill="#9ca3af" font-size="7">jumps=[]</text>
+
+        <text x="510" y="195" text-anchor="middle" fill="#555" font-size="7">...</text>
+
+        <!-- Level 3: Dice outcomes -->
+        <line x1="400" y1="232" x2="280" y2="275" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="400" y1="232" x2="360" y2="275" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="400" y1="232" x2="440" y2="275" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="400" y1="232" x2="520" y2="275" stroke="#3a3f5c" stroke-width="1"/>
+
+        <rect x="245" y="275" width="70" height="28" rx="6" fill="none" stroke="#00d4aa" stroke-width="1.5"/>
+        <text x="280" y="290" text-anchor="middle" fill="#00d4aa" font-size="8">[1,1,1,1]</text>
+        <text x="280" y="315" text-anchor="middle" fill="#9ca3af" font-size="7">w=1</text>
+
+        <rect x="325" y="275" width="70" height="28" rx="6" fill="none" stroke="#00d4aa" stroke-width="1.5"/>
+        <text x="360" y="290" text-anchor="middle" fill="#00d4aa" font-size="8">[1,2]</text>
+        <text x="360" y="315" text-anchor="middle" fill="#9ca3af" font-size="7">w=2</text>
+
+        <rect x="405" y="275" width="70" height="28" rx="6" fill="none" stroke="#00d4aa" stroke-width="1.5"/>
+        <text x="440" y="290" text-anchor="middle" fill="#00d4aa" font-size="8">[3,5]</text>
+        <text x="440" y="315" text-anchor="middle" fill="#9ca3af" font-size="7">w=2</text>
+
+        <rect x="485" y="275" width="70" height="28" rx="6" fill="none" stroke="#00d4aa" stroke-width="1.5"/>
+        <text x="520" y="290" text-anchor="middle" fill="#00d4aa" font-size="8">[6,6,6,6]</text>
+        <text x="520" y="315" text-anchor="middle" fill="#9ca3af" font-size="7">w=1</text>
+
+        <!-- Legend -->
+        <rect x="20" y="340" width="760" height="50" rx="8" fill="#1a1d2e" stroke="#2e3348"/>
+        <circle cx="60" cy="365" r="8" fill="none" stroke="#6c63ff" stroke-width="2"/>
+        <text x="78" y="369" fill="#9ca3af" font-size="9">Root (current position)</text>
+        <rect x="220" y="357" width="16" height="16" rx="4" fill="none" stroke="#ff6b6b" stroke-width="2"/>
+        <text x="244" y="369" fill="#9ca3af" font-size="9">Move Node (legal plays)</text>
+        <rect x="420" y="357" width="16" height="16" rx="4" fill="none" stroke="#ffd93d" stroke-width="1.5" stroke-dasharray="3"/>
+        <text x="444" y="369" fill="#9ca3af" font-size="9">Chance Node (dice)</text>
+        <rect x="600" y="357" width="16" height="16" rx="4" fill="none" stroke="#00d4aa" stroke-width="1.5"/>
+        <text x="624" y="369" fill="#9ca3af" font-size="9">Dice Outcome</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>UCB Selection Formula</h3>
+      <pre><span class="fn">UCB</span>(child) = Q(child) + C * <span class="fn">sqrt</span>(N_parent) / (N_child + 1) * prior
+
+<span class="cm">// Q-value normalization (opponent perspective):</span>
+Q = <span class="num">1</span> - (value_sum / visit_count + <span class="num">1</span>) / <span class="num">2</span>
+
+<span class="cm">// Exploration params:</span>
+C = <span class="num">2</span>                     <span class="cm">// exploration constant</span>
+dirichlet_alpha = <span class="num">0.01</span>    <span class="cm">// noise parameter</span>
+dirichlet_epsilon = <span class="num">0.25</span>  <span class="cm">// noise mix ratio</span></pre>
+    </div>
+    <div class="card">
+      <h3>Parallel Optimization</h3>
+      <p>The parallel MCTS (<code>mctsParallel.py</code>) batches GPU calls across all 512 games:</p>
+      <ul>
+        <li><strong>Shared tree nodes</strong> — <code>NodeParallel</code> stores per-game arrays: <code>visit_count[512]</code>, <code>value_sum[512]</code></li>
+        <li><strong>Batched forward pass</strong> — All games' boards encoded and evaluated in a single GPU call</li>
+        <li><strong>Node caching</strong> — If <code>state_value</code> is already computed, skip forward pass</li>
+        <li><strong>Expandable filtering</strong> — Only games needing expansion are batched for model call</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Search Iteration Pseudocode</h3>
+    <pre><span class="kw">for</span> search <span class="kw">in</span> <span class="fn">range</span>(<span class="num">100</span>):
+    <span class="cm">// Phase 1: Selection — for each of 512 games</span>
+    <span class="kw">for</span> game <span class="kw">in</span> spGames:
+        node = game.root
+        <span class="kw">while</span> node.is_expanded <span class="kw">and</span> node.visited[game.idx]:
+            node = node.<span class="fn">select</span>(game.idx)  <span class="cm">// UCB selection</span>
+
+        <span class="kw">if</span> node.is_terminal:
+            node.<span class="fn">backpropagate</span>(value, game.idx)
+        <span class="kw">elif</span> node.state_value <span class="kw">is not None</span>:  <span class="cm">// cached!</span>
+            node.<span class="fn">backpropagate</span>(cached_value, game.idx)
+        <span class="kw">else</span>:
+            mark_for_expansion(game)
+
+    <span class="cm">// Phase 2: Batched GPU call — single forward pass</span>
+    policy, value = <span class="fn">model</span>(batch_of_expandable_boards)
+
+    <span class="cm">// Phase 3: Expand + Backpropagate</span>
+    <span class="kw">for</span> game <span class="kw">in</span> expandable_games:
+        node.<span class="fn">expand</span>(masked_policy, legal_plays)
+        node.<span class="fn">backpropagate</span>(value, game.idx)</pre>
+  </div>
+</div>
+
+<!-- ═══════════════════════ BOARD & ENCODING ═══════════════════════ -->
+<div class="section" id="sec-board">
+  <div class="section-title"><span class="dot"></span> Board Representation &amp; Encoding</div>
+
+  <div class="card">
+    <h3>Backgammon Board (26-point array)</h3>
+    <p>The board is a <code>numpy array of shape (26,)</code>. Positive values = white pieces, negative = black. Index 0 = white jail, index 25 = black jail.</p>
+    <div class="bg-board">
+      <div class="bg-label" style="margin-bottom:4px">
+        &larr; Point 12 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Point 1 &rarr; &nbsp;&nbsp;&nbsp; Jail[0]
+      </div>
+      <div class="bg-row">
+        <div class="bg-point black" style="margin-right:3px">12<br>-5</div>
+        <div class="bg-point empty">11<br>0</div>
+        <div class="bg-point empty">10<br>0</div>
+        <div class="bg-point empty">9<br>0</div>
+        <div class="bg-point black">8<br>-3</div>
+        <div class="bg-point empty">7<br>0</div>
+        <div class="bg-point" style="width:20px"></div>
+        <div class="bg-point black">6<br>-5</div>
+        <div class="bg-point empty">5<br>0</div>
+        <div class="bg-point empty">4<br>0</div>
+        <div class="bg-point empty">3<br>0</div>
+        <div class="bg-point white">2<br>0</div>
+        <div class="bg-point white">1<br>+2</div>
+        <div class="bg-point" style="width:20px"></div>
+        <div class="bg-point empty" style="border:1px dashed #555">0<br>0</div>
+      </div>
+      <div style="text-align:center;padding:.8rem 0;color:#8b6914;font-size:.8rem;letter-spacing:2px">
+        ═══════ BAR ═══════
+      </div>
+      <div class="bg-row">
+        <div class="bg-point white">13<br>-5</div>
+        <div class="bg-point empty">14<br>0</div>
+        <div class="bg-point empty">15<br>0</div>
+        <div class="bg-point empty">16<br>0</div>
+        <div class="bg-point white">17<br>+3</div>
+        <div class="bg-point empty">18<br>0</div>
+        <div class="bg-point" style="width:20px"></div>
+        <div class="bg-point white">19<br>+5</div>
+        <div class="bg-point empty">20<br>0</div>
+        <div class="bg-point empty">21<br>0</div>
+        <div class="bg-point empty">22<br>0</div>
+        <div class="bg-point empty">23<br>0</div>
+        <div class="bg-point black">24<br>-2</div>
+        <div class="bg-point" style="width:20px"></div>
+        <div class="bg-point empty" style="border:1px dashed #555">25<br>0</div>
+      </div>
+      <div class="bg-label" style="margin-top:4px">
+        &larr; Point 13 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Point 24 &rarr; &nbsp;&nbsp; Jail[25]
+      </div>
+    </div>
+    <pre style="max-width:650px;margin:0 auto">INIT_BOARD = [<span class="num">0</span>, <span class="num">2</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">-5</span>, <span class="num">0</span>, <span class="num">-3</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">5</span>, <span class="num">-5</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">3</span>, <span class="num">0</span>, <span class="num">5</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">0</span>, <span class="num">-2</span>, <span class="num">0</span>]
+<span class="cm">//  jail  pt1          pt6      pt8          pt12  pt13          pt17     pt19                pt24  jail</span></pre>
+  </div>
+
+  <div class="card">
+    <h3>Neural Network Input Encoding</h3>
+    <p>The raw board is encoded into 7 binary/normalized channels, creating a <code>(7, 26)</code> tensor:</p>
+    <div class="enc-grid">
+      <div class="enc-cell" style="background:rgba(255,255,255,.1);color:#fff">white_cnt<br><span style="font-size:.6rem">max(board,0)/15</span></div>
+      <div class="enc-cell" style="background:rgba(255,255,255,.08);color:#ddd">white_one<br><span style="font-size:.6rem">board == 1</span></div>
+      <div class="enc-cell" style="background:rgba(255,255,255,.06);color:#bbb">white_tower<br><span style="font-size:.6rem">board > 1</span></div>
+      <div class="enc-cell" style="background:rgba(255,107,107,.15);color:#ff6b6b">black_cnt<br><span style="font-size:.6rem">max(-board,0)/15</span></div>
+      <div class="enc-cell" style="background:rgba(255,107,107,.1);color:#e55">black_one<br><span style="font-size:.6rem">board == -1</span></div>
+      <div class="enc-cell" style="background:rgba(255,107,107,.07);color:#c44">black_tower<br><span style="font-size:.6rem">board < -1</span></div>
+      <div class="enc-cell" style="background:rgba(100,100,100,.15);color:#888">empty<br><span style="font-size:.6rem">board == 0</span></div>
+    </div>
+    <p style="text-align:center;margin-top:.5rem;font-size:.8rem;color:var(--text2)">
+      Plus <strong>6 auxiliary features</strong>: 4 encoded dice values (jumps/6) + white pip count + black pip count
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>Action Encoding — 26<sup>4</sup> = 456,976 actions</h3>
+    <p>Each "play" consists of up to 4 individual moves (piece movements). A play is encoded as a 4-tuple of source positions,
+    mapped to a single action index:</p>
+    <pre><span class="cm">// A play like [(1,3), (6,8)] becomes source indices [1, 6, 25, 25]</span>
+<span class="cm">// (padded with 25 for unused moves, sorted by jump size)</span>
+
+action_index = src[0] * <span class="num">26</span><sup>0</sup> + src[1] * <span class="num">26</span><sup>1</sup> + src[2] * <span class="num">26</span><sup>2</sup> + src[3] * <span class="num">26</span><sup>3</sup>
+
+<span class="cm">// Example: [1, 6, 25, 25] &#x2192; 1 + 156 + 16900 + 439400 = 456,457</span></pre>
+  </div>
+</div>
+
+<!-- ═══════════════════════ TRAINING ═══════════════════════ -->
+<div class="section" id="sec-training">
+  <div class="section-title"><span class="dot"></span> Training Pipeline</div>
+
+  <div class="card">
+    <h3>Training Loop Architecture</h3>
+    <div class="pipeline">
+      <div class="pipeline-node" style="border-color:var(--accent)">
+        <div class="label">main.py</div>
+        <div class="sub">Orchestrator</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent3)">
+        <div class="label">mp.Pool</div>
+        <div class="sub">Spawn workers</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2)">
+        <div class="label">selfPlayParallel</div>
+        <div class="sub">512 games each</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent4)">
+        <div class="label">pickle data</div>
+        <div class="sub">Save to disk</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent)">
+        <div class="label">train()</div>
+        <div class="sub">Update weights</div>
+      </div>
+      <div class="pipeline-arrow">&#x279C;</div>
+      <div class="pipeline-node" style="border-color:var(--accent2)">
+        <div class="label">Checkpoint</div>
+        <div class="sub">Save .pt files</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Hyperparameters</h3>
+      <table>
+        <tr><th>Parameter</th><th>Value</th></tr>
+        <tr><td>ResNet blocks</td><td><code>20</code></td></tr>
+        <tr><td>Hidden channels</td><td><code>64</code></td></tr>
+        <tr><td>Parallel games</td><td><code>512</code></td></tr>
+        <tr><td>MCTS searches</td><td><code>100</code></td></tr>
+        <tr><td>Training epochs</td><td><code>3</code></td></tr>
+        <tr><td>Batch size</td><td><code>128</code></td></tr>
+        <tr><td>Learning rate</td><td><code>0.001</code></td></tr>
+        <tr><td>Weight decay</td><td><code>0.0001</code></td></tr>
+        <tr><td>Temperature</td><td><code>1.25</code></td></tr>
+        <tr><td>Dirichlet alpha</td><td><code>0.01</code></td></tr>
+        <tr><td>Dirichlet epsilon</td><td><code>0.25</code></td></tr>
+        <tr><td>Exploration C</td><td><code>2</code></td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Loss Function</h3>
+      <pre><span class="cm"># Combined policy + value loss</span>
+policy_loss = <span class="fn">CrossEntropy</span>(
+    predicted_policy,      <span class="cm"># model output logits</span>
+    mcts_action_probs      <span class="cm"># search visit distribution</span>
+)
+
+value_loss = <span class="fn">MSE</span>(
+    predicted_value,       <span class="cm"># model output [-1, +1]</span>
+    game_outcome           <span class="cm"># +1 win, -1 loss</span>
+)
+
+total_loss = policy_loss + value_loss
+
+<span class="cm"># Optimizer: Adam with weight decay</span>
+<span class="fn">optimizer.zero_grad</span>()
+total_loss.<span class="fn">backward</span>()
+<span class="fn">optimizer.step</span>()</pre>
+      <p style="margin-top:.8rem">Training data format (per state):</p>
+      <pre>(board[<span class="num">26</span>], jumps[<span class="num">2-4</span>], action_probs[<span class="num">456976</span>], outcome)</pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Data Flow</h3>
+    <pre><span class="cm">// 1. Self-play generates (board, jumps, action_probs, outcome) tuples</span>
+selfPlayParallel() &#x2192; memory: List[Tuple]
+
+<span class="cm">// 2. Each worker pickles its memory to disk</span>
+pickle.dump(memory) &#x2192; data/TEST_13/num_searches100/data{iter}_{worker}.pkl
+
+<span class="cm">// 3. Main process loads and combines all workers' data</span>
+combined_memory = load_combined_memory()  <span class="cm">// merges all .pkl files</span>
+
+<span class="cm">// 4. Training encodes boards and shuffles data</span>
+<span class="kw">for</span> (board, jumps, probs, outcome) <span class="kw">in</span> memory:
+    enc_board, enc_features = <span class="fn">get_encoded_state</span>(board, jumps)
+    <span class="cm">// enc_board: (7, 26), enc_features: (6,)</span>
+
+<span class="cm">// 5. Save checkpoints</span>
+torch.<span class="fn">save</span>(model.state_dict())     &#x2192; model_{iter}.pt
+torch.<span class="fn">save</span>(optimizer.state_dict())  &#x2192; optimizer_{iter}.pt</pre>
+  </div>
+</div>
+
+<!-- ═══════════════════════ CODEBASE MAP ═══════════════════════ -->
+<div class="section" id="sec-codebase">
+  <div class="section-title"><span class="dot"></span> Codebase Map</div>
+
+  <div class="stats-bar">
+    <div class="stat-chip"><span class="val">12</span><span class="lbl">Python Files</span></div>
+    <div class="stat-chip"><span class="val">~1,400</span><span class="lbl">Total Lines</span></div>
+    <div class="stat-chip"><span class="val">4</span><span class="lbl">Jupyter Notebooks</span></div>
+    <div class="stat-chip"><span class="val">7</span><span class="lbl">Git Commits</span></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>File Structure</h3>
+      <div class="file-tree">
+        <div class="dir">AlphaZero-Backgammon/</div>
+        <span class="file">main.py <span class="lines">(172 lines) — Training orchestration</span></span>
+        <span class="file">bg.py <span class="lines">(371 lines) — Game engine, rules, encoding</span></span>
+        <span class="file">model.py <span class="lines">(93 lines) — ResNet neural network</span></span>
+        <span class="file">mcts.py <span class="lines">(72 lines) — Serial MCTS</span></span>
+        <span class="file">mctsParallel.py <span class="lines">(138 lines) — Batched parallel MCTS</span></span>
+        <span class="file">node.py <span class="lines">(100 lines) — Serial MCTS node</span></span>
+        <span class="file">nodeParallel.py <span class="lines">(101 lines) — Parallel MCTS node</span></span>
+        <span class="file">selfplay.py <span class="lines">(51 lines) — Serial self-play</span></span>
+        <span class="file">selfplayParallel.py <span class="lines">(122 lines) — Parallel self-play</span></span>
+        <span class="file">train.py <span class="lines">(46 lines) — Training loop</span></span>
+        <span class="file">multi_selfplay.py <span class="lines">(91 lines) — Multi-process wrapper</span></span>
+        <span class="file">util.py <span class="lines">(55 lines) — Constants & helpers</span></span>
+        <div class="dir" style="margin-left:1.2rem">notebooks/</div>
+        <span class="file" style="margin-left:2.4rem">9.AlphaParallel.ipynb</span>
+        <span class="file" style="margin-left:2.4rem">alphazero2 (1).ipynb</span>
+        <span class="file" style="margin-left:2.4rem">alphazero3.ipynb</span>
+        <div class="dir" style="margin-left:1.2rem">backup/</div>
+        <span class="file" style="margin-left:2.4rem">selfplayParallel.py</span>
+        <span class="file" style="margin-left:2.4rem">mctsParallel.py</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Module Dependency Graph</h3>
+      <svg viewBox="0 0 400 350" style="width:100%;max-height:350px">
+        <!-- main.py -->
+        <rect x="150" y="10" width="100" height="32" rx="6" fill="none" stroke="#6c63ff" stroke-width="2"/>
+        <text x="200" y="30" text-anchor="middle" fill="#6c63ff" font-size="10" font-weight="600">main.py</text>
+
+        <!-- arrows from main -->
+        <line x1="170" y1="42" x2="80" y2="75" stroke="#3a3f5c" stroke-width="1.2"/>
+        <line x1="200" y1="42" x2="200" y2="75" stroke="#3a3f5c" stroke-width="1.2"/>
+        <line x1="230" y1="42" x2="320" y2="75" stroke="#3a3f5c" stroke-width="1.2"/>
+
+        <!-- selfplayParallel -->
+        <rect x="15" y="75" width="130" height="28" rx="6" fill="none" stroke="#ff6b6b" stroke-width="1.5"/>
+        <text x="80" y="93" text-anchor="middle" fill="#ff6b6b" font-size="9">selfplayParallel.py</text>
+
+        <!-- train -->
+        <rect x="155" y="75" width="90" height="28" rx="6" fill="none" stroke="#ffd93d" stroke-width="1.5"/>
+        <text x="200" y="93" text-anchor="middle" fill="#ffd93d" font-size="9">train.py</text>
+
+        <!-- model -->
+        <rect x="260" y="75" width="90" height="28" rx="6" fill="none" stroke="#00d4aa" stroke-width="1.5"/>
+        <text x="305" y="93" text-anchor="middle" fill="#00d4aa" font-size="9">model.py</text>
+
+        <!-- arrows from selfplayParallel -->
+        <line x1="60" y1="103" x2="60" y2="145" stroke="#3a3f5c" stroke-width="1.2"/>
+        <line x1="100" y1="103" x2="200" y2="145" stroke="#3a3f5c" stroke-width="1.2"/>
+
+        <!-- mctsParallel -->
+        <rect x="5" y="145" width="120" height="28" rx="6" fill="none" stroke="#ff6b6b" stroke-width="1.5"/>
+        <text x="65" y="163" text-anchor="middle" fill="#ff6b6b" font-size="9">mctsParallel.py</text>
+
+        <!-- nodeParallel -->
+        <rect x="145" y="145" width="120" height="28" rx="6" fill="none" stroke="#ff6b6b" stroke-width="1.5"/>
+        <text x="205" y="163" text-anchor="middle" fill="#ff6b6b" font-size="9">nodeParallel.py</text>
+
+        <!-- bg.py -->
+        <rect x="120" y="215" width="80" height="28" rx="6" fill="none" stroke="#6c63ff" stroke-width="2"/>
+        <text x="160" y="233" text-anchor="middle" fill="#6c63ff" font-size="9">bg.py</text>
+
+        <!-- util.py -->
+        <rect x="240" y="215" width="80" height="28" rx="6" fill="none" stroke="#9ca3af" stroke-width="1.5"/>
+        <text x="280" y="233" text-anchor="middle" fill="#9ca3af" font-size="9">util.py</text>
+
+        <!-- arrows to bg and util -->
+        <line x1="65" y1="173" x2="140" y2="215" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="200" y1="103" x2="160" y2="215" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="205" y1="173" x2="160" y2="215" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="205" y1="173" x2="260" y2="215" stroke="#3a3f5c" stroke-width="1"/>
+        <line x1="65" y1="173" x2="260" y2="215" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="3"/>
+
+        <!-- Serial variants (lighter) -->
+        <rect x="5" y="280" width="100" height="24" rx="6" fill="none" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="3"/>
+        <text x="55" y="296" text-anchor="middle" fill="#555" font-size="8">mcts.py (serial)</text>
+        <rect x="120" y="280" width="100" height="24" rx="6" fill="none" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="3"/>
+        <text x="170" y="296" text-anchor="middle" fill="#555" font-size="8">node.py (serial)</text>
+        <rect x="240" y="280" width="110" height="24" rx="6" fill="none" stroke="#3a3f5c" stroke-width="1" stroke-dasharray="3"/>
+        <text x="295" y="296" text-anchor="middle" fill="#555" font-size="8">selfplay.py (serial)</text>
+
+        <text x="200" y="335" text-anchor="middle" fill="#555" font-size="8">Dashed = serial variants (not used in main pipeline)</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ ISSUES ═══════════════════════ -->
+<div class="section" id="sec-issues">
+  <div class="section-title"><span class="dot"></span> Code Review — Issues Found</div>
+
+  <div class="stats-bar">
+    <div class="stat-chip"><span class="val" style="color:var(--accent3)">6</span><span class="lbl">High Priority</span></div>
+    <div class="stat-chip"><span class="val" style="color:var(--accent4)">4</span><span class="lbl">Medium Priority</span></div>
+    <div class="stat-chip"><span class="val" style="color:var(--accent)">3</span><span class="lbl">Low Priority</span></div>
+  </div>
+
+  <div class="card">
+    <h3>High Priority</h3>
+    <div class="issue">
+      <span class="severity sev-high">HIGH</span>
+      <div>
+        <div class="desc"><strong>NaN risk in policy masking</strong> — After masking invalid actions, policy is normalized by sum. If all actions are masked (sum=0), produces NaN. No guard.</div>
+        <div class="loc">mcts.py:31-32, mctsParallel.py:59-60</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-high">HIGH</span>
+      <div>
+        <div class="desc"><strong>Undefined variables in error message</strong> — References <code>spg_board</code> and <code>spg_jumps</code> which don't exist in scope. Will crash with NameError if triggered.</div>
+        <div class="loc">mctsParallel.py:51</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-high">HIGH</span>
+      <div>
+        <div class="desc"><strong>Off-by-one in training batch slicing</strong> — <code>min(len(memory) - 1, ...)</code> drops the last training sample from every epoch.</div>
+        <div class="loc">train.py:20</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-high">HIGH</span>
+      <div>
+        <div class="desc"><strong>Training loop only runs once</strong> — <code>for i in range(1, 2)</code> means only 1 iteration of self-play + training. Likely should be configurable.</div>
+        <div class="loc">main.py:126</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-high">HIGH</span>
+      <div>
+        <div class="desc"><strong>No error handling on model load</strong> — <code>torch.load()</code> will crash if checkpoint files don't exist. No try/except or existence check.</div>
+        <div class="loc">main.py:122-125</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-high">HIGH</span>
+      <div>
+        <div class="desc"><strong>Potential bearing-off validation</strong> — Board slice <code>board[0:19]</code> in is_valid_move may use incorrect bounds for bearing-off legality check.</div>
+        <div class="loc">bg.py:175-179</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Medium Priority</h3>
+    <div class="issue">
+      <span class="severity sev-med">MED</span>
+      <div>
+        <div class="desc"><strong>Function name typo</strong> — <code>picke_memory()</code> should be <code>pickle_memory()</code></div>
+        <div class="loc">main.py:51, 54, 78</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-med">MED</span>
+      <div>
+        <div class="desc"><strong>Deprecated PyTorch parameter</strong> — <code>torch.softmax(..., axis=1)</code> should use <code>dim=1</code></div>
+        <div class="loc">mcts.py:24,54 &middot; mctsParallel.py:39,114</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-med">MED</span>
+      <div>
+        <div class="desc"><strong>Unused imports</strong> — <code>psutil</code>, <code>ProcessPoolExecutor</code>, <code>as_completed</code> imported but never used</div>
+        <div class="loc">selfplayParallel.py:6 &middot; main.py:3</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-med">MED</span>
+      <div>
+        <div class="desc"><strong>Mixed logging/print</strong> — ~8 raw <code>print()</code> calls alongside structured logging</div>
+        <div class="loc">selfplayParallel.py</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Low Priority</h3>
+    <div class="issue">
+      <span class="severity sev-low">LOW</span>
+      <div>
+        <div class="desc"><strong>Style</strong> — <code>== False</code> instead of <code>not</code> operator</div>
+        <div class="loc">bg.py:220, 289</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-low">LOW</span>
+      <div>
+        <div class="desc"><strong>Dead code</strong> — ~40+ lines of commented-out debug prints</div>
+        <div class="loc">bg.py, selfplayParallel.py, node.py, nodeParallel.py</div>
+      </div>
+    </div>
+    <div class="issue">
+      <span class="severity sev-low">LOW</span>
+      <div>
+        <div class="desc"><strong>No tests, no requirements.txt, minimal documentation</strong></div>
+        <div class="loc">Project-wide</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Architectural Recommendations</h3>
+    <ul>
+      <li><strong>Add evaluation harness</strong> — Pit current model vs previous checkpoint to measure improvement</li>
+      <li><strong>Add unit tests</strong> — Focus on bg.py (move validation, bearing off) and MCTS tree operations</li>
+      <li><strong>Externalize config</strong> — Move hyperparameters to a YAML/JSON config file or CLI args</li>
+      <li><strong>Add requirements.txt</strong> — Pin torch, numpy versions for reproducibility</li>
+      <li><strong>Clean up backup/</strong> — Remove or .gitignore the backup directory</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// Tab navigation
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('sec-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// Pipeline node hover effects
+document.querySelectorAll('.pipeline-node').forEach(node => {
+  node.addEventListener('mouseenter', () => {
+    node.style.borderColor = 'var(--accent)';
+  });
+  node.addEventListener('mouseleave', () => {
+    node.style.borderColor = '';
+  });
+});
+</script>
+
+</body>
+</html>
