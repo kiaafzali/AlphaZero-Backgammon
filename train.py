@@ -17,7 +17,7 @@ def train(model, optimizer, game, args, memory):
         total_policy_loss = 0
         total_value_loss = 0
         for batchIdx in range(0, len(memory), args['batch_size']):
-            sample = memory[batchIdx:min(len(memory) - 1, batchIdx + args['batch_size'])] # Change to memory[batchIdx:batchIdx+self.args['batch_size']] in case of an error
+            sample = memory[batchIdx:batchIdx + args['batch_size']]
             if len(sample) == 0:
                 continue
             board, jumps, policy_targets, value_targets = zip(*sample)

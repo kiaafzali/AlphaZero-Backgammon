@@ -21,15 +21,19 @@ class MCTS:
             )
 
             # Noise for exploration policy
-            policy = torch.softmax(policy, axis=1).squeeze(0).detach().cpu().numpy()
+            policy = torch.softmax(policy, dim=1).squeeze(0).detach().cpu().numpy()
             noise = np.random.dirichlet([self.args['dirichlet_alpha']] * self.game.action_size)
             policy = (1 - self.args['dirichlet_epsilon']) * policy + self.args['dirichlet_epsilon'] * noise
 
             # Mask Policy
             valid_plays = self.game.get_valid_plays(root.board, root.jumps, 1)
             valid_actions = self.game.plays_to_actions(valid_plays)
-            policy *= valid_actions 
-            policy /= np.sum(policy)
+            policy *= valid_actions
+            policy_sum = np.sum(policy)
+            if policy_sum > 0:
+                policy /= policy_sum
+            else:
+                policy = valid_actions / np.sum(valid_actions)
 
             root.state_value = float(value.item()) # Not used during backprop
             root.expand(policy, valid_plays)
@@ -51,11 +55,15 @@ class MCTS:
                     torch.tensor(enc_features, device=device).unsqueeze(0)
                 )
                 # Mask Policy
-                policy = torch.softmax(policy, axis=1).squeeze(0).detach().cpu().numpy()
+                policy = torch.softmax(policy, dim=1).squeeze(0).detach().cpu().numpy()
                 valid_plays = self.game.get_valid_plays(node.board, node.jumps, 1)
                 valid_actions = self.game.plays_to_actions(valid_plays)
                 policy *= valid_actions
-                policy /= np.sum(policy)
+                policy_sum = np.sum(policy)
+                if policy_sum > 0:
+                    policy /= policy_sum
+                else:
+                    policy = valid_actions / np.sum(valid_actions)
 
                 value = float(value.item())
                 node.state_value = value

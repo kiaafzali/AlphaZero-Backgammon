@@ -1,7 +1,5 @@
 import torch
 import numpy as np
-from util import timed
-import time
 
 from nodeParallel import NodeParallel
 
@@ -34,9 +32,8 @@ class MCTSParallel:
             torch.tensor(enc_features, device=self.model.device)
         )
         end = time.time()
-        print(f"search(): Forward call time: {end - start:.6f} seconds for {len(spGames)} games")
 
-        policy = torch.softmax(policy, axis=1).detach().cpu().numpy()
+        policy = torch.softmax(policy, dim=1).detach().cpu().numpy()
         value = value.detach().cpu().numpy()
 
         # Add dirichlet noise to policy
@@ -48,22 +45,24 @@ class MCTSParallel:
         start = time.time()
         for i, spg in enumerate(spGames):
             if spg.root is None:
-                raise ValueError(f"search(): spg.root is None, spg_board: {spg_board}, spg_jumps: {spg_jumps}")
+                raise ValueError(f"search(): spg.root is None for game {i}")
             if spg.root.is_fully_expanded():
-                # print(f"search(): spg.root is fully expanded, skipping expand()")
                 continue
             spg_board, spg_jumps = spg.root.board, spg.root.jumps
             spg_policy, spg_value = policy[i], float(value[i][0])
             valid_plays = self.game.get_valid_plays(spg_board, spg_jumps, 1)
             valid_actions = self.game.plays_to_actions(valid_plays)
             spg_policy *= valid_actions
-            spg_policy /= np.sum(spg_policy)
+            policy_sum = np.sum(spg_policy)
+            if policy_sum > 0:
+                spg_policy /= policy_sum
+            else:
+                spg_policy = valid_actions / np.sum(valid_actions)
 
             spg.root.state_value = spg_value
             spg.root.expand(spg_policy, valid_plays)
             count += 1
         end = time.time()
-        # print(f"search(): Expand time: {end - start:.6f} seconds for {count} games")
 
         for search in range(self.args['num_searches']):
             # Selection
@@ -76,20 +75,16 @@ class MCTSParallel:
                 spg.node = None
                 while (node.visit_count[idx] > 0 or node.jumps == []) and node.is_fully_expanded():
                     node = node.select(idx)
-                #print(f"search(): Selected node is level {node.level}")
                 value, is_terminal = self.game.get_value_and_terminated(node.board)
                 value = self.game.get_opponent_value(value)
                 if is_terminal:
                     node.backpropagate(value * node.search_weight, idx)
                 elif node.state_value is not None:
-                    #print(f"Serach(): Found cached node with state_value {node.state_value}, skipping forward + expand.")
                     node.backpropagate(node.state_value * node.search_weight, idx)
                 else:
-                    #print(f"Search(): calling forward + expand for node with state_value {node.state_value}")
                     count += 1
                     spg.node = node
             end = time.time()
-            print(f"search(): Selection time: {end - start:.6f} seconds for {len(spGames)} games. Founds cache for {len(spGames) - count} nodes, need to expand {count} nodes")
 
             # Parallel Model Call on Expandable SPGs
             start = time.time()
@@ -111,14 +106,9 @@ class MCTSParallel:
                     torch.tensor(enc_boards, device=self.model.device),
                     torch.tensor(enc_features, device=self.model.device)
                 )
-                policy = torch.softmax(policy, axis=1).detach().cpu().numpy()
+                policy = torch.softmax(policy, dim=1).detach().cpu().numpy()
                 value = value.detach().cpu().numpy()
-            end = time.time()
-            # if len(expandable_spGames) > 0:
-            #     print(f"Search(): Model call time: {end - start:.6f} seconds for {len(expandable_spGames)} games")
-
             # Expansion and Backpropagation
-            start = time.time()
             for i, mappingIdx in enumerate(expandable_spGames):
                 node = spGames[mappingIdx].node
                 idx = spGames[mappingIdx].idx
@@ -128,10 +118,11 @@ class MCTSParallel:
                 valid_plays = self.game.get_valid_plays(node.board, node.jumps, 1)
                 valid_actions = self.game.plays_to_actions(valid_plays)
                 spg_policy *= valid_actions
-                spg_policy /= np.sum(spg_policy)
+                policy_sum = np.sum(spg_policy)
+                if policy_sum > 0:
+                    spg_policy /= policy_sum
+                else:
+                    spg_policy = valid_actions / np.sum(valid_actions)
 
                 node.expand(spg_policy, valid_plays)
                 node.backpropagate(spg_value, idx)
-            end = time.time()
-            # if len(expandable_spGames) > 0:
-            #     print(f"Search(): Expansion + Backprop time: {end - start:.6f} seconds for {len(expandable_spGames)} games")

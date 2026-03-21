@@ -1,6 +1,5 @@
 import torch
 import torch.multiprocessing as mp
-from concurrent.futures import ProcessPoolExecutor, as_completed
 import os
 import pickle
 import numpy as np
@@ -11,9 +10,8 @@ import sys
 from bg import Backgammon
 from model import ResNet
 from train import train
-from selfplay import selfPlay
 from selfplayParallel import selfPlayParallel
-from util import timed, roll_dice
+from util import roll_dice
 
 # Setup logger
 def setup_logger(args):
@@ -38,20 +36,15 @@ def setup_logger(args):
     
     return logger
 
-# def selfPlay_wrapper(shared_model, game, args, board=None, jumps=None):
-#     # This wrapper function will be called by each process
-#     print(f"Starting Process {os.getpid()}")
-#     return selfPlay(shared_model, game, args, board, jumps)
-
 def selfPlayParallel_wrapper(shared_model, game, args, board=None, jumps=None, pick_idx=None):
     # This wrapper function will be called by each process
     logger = logging.getLogger('backgammon_ai')
     logger.info(f"Starting Process {os.getpid()}")
     memory= selfPlayParallel(shared_model, game, args, board, jumps)
-    picke_memory(memory, args, pick_idx)
+    pickle_memory(memory, args, pick_idx)
     return []
 
-def picke_memory(memory, args, pick_idx):
+def pickle_memory(memory, args, pick_idx):
     start = time.time()
     dir = args['dir']
     iter = args['train_iteration']
@@ -75,7 +68,7 @@ def load_combined_memory(args):
             combined_memory.extend(memory)
         # delete the pickle file
         os.remove(input_file)
-    picke_memory(combined_memory, args, 0)
+    pickle_memory(combined_memory, args, 0)
     return combined_memory
 
 
@@ -119,11 +112,18 @@ if __name__ == "__main__":
     logger.info(f"device: {device}")
     dir = args['dir']
     os.makedirs(os.path.dirname(f"{dir}/num_searches{args['num_searches']}/"), exist_ok=True)
-    # torch.save(shared_model.state_dict(), f"{dir}/num_searches{args['num_searches']}/model_0.pt")
-    # torch.save(optimizer.state_dict(), f"{dir}/num_searches{args['num_searches']}/optimizer_0.pt")
-    shared_model.load_state_dict(torch.load(f"{dir}/num_searches{args['num_searches']}/model_1.pt"))
-    optimizer.load_state_dict(torch.load(f"{dir}/num_searches{args['num_searches']}/optimizer_1.pt"))
-    for i in range(1, 2):
+    model_path = f"{dir}/num_searches{args['num_searches']}/model_1.pt"
+    optimizer_path = f"{dir}/num_searches{args['num_searches']}/optimizer_1.pt"
+    start_iter = 0
+    if os.path.exists(model_path) and os.path.exists(optimizer_path):
+        shared_model.load_state_dict(torch.load(model_path))
+        optimizer.load_state_dict(torch.load(optimizer_path))
+        start_iter = 1
+        logger.info(f"Loaded existing checkpoint from iteration 1")
+    else:
+        logger.info(f"No checkpoint found, starting from scratch")
+    num_iterations = 10
+    for i in range(start_iter, start_iter + num_iterations):
         args['train_iteration'] = i
         shared_model.eval()
         shared_model.share_memory()  # Make the model shareable between processes
